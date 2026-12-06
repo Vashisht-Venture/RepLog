@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="description" content="RepLog — Modern Gym Workout, PR, and Body Metrics Tracker with Cloud Sync." />
+  <title>RepLog — Gym & Workout Tracker</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            base: '#0b0e14',
+            panel: '#131823',
+            panel2: '#1a2130',
+            line: '#252e42',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js & Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-base text-slate-100 min-h-screen flex flex-col md:flex-row">
+
+  <!-- ===================================================================== -->
+  <!-- DESKTOP SIDEBAR                                                       -->
+  <!-- ===================================================================== -->
+  <aside class="hidden md:flex md:flex-col md:w-64 bg-panel border-r border-line min-h-screen sticky top-0 h-screen p-4 shrink-0">
+    <div class="flex items-center gap-3 px-2 py-2 mb-6">
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/30">
+        <i data-lucide="dumbbell" class="w-5 h-5 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight text-white leading-none">RepLog</h1>
+        <p class="text-xs text-slate-400 mt-1">Strength & Progress</p>
+      </div>
+    </div>
+
+    <nav class="flex-1 space-y-1.5" id="desktop-nav">
+      <button data-tab="dashboard" class="nav-btn active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+      </button>
+      <button data-tab="workout" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
+        <i data-lucide="flame" class="w-4 h-4"></i> Log Workout
+        <span id="sidebar-active-dot" class="hidden ml-auto w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      </button>
+      <button data-tab="exercises" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
+        <i data-lucide="book-open" class="w-4 h-4"></i> Exercises
+      </button>
+      <button data-tab="history" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
+        <i data-lucide="history" class="w-4 h-4"></i> History
+      </button>
+      <button data-tab="metrics" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
+        <i data-lucide="scale" class="w-4 h-4"></i> Body Metrics
+      </button>
+    </nav>
+
+    <!-- Unit Toggle + Auth Card -->
+    <div class="pt-4 border-t border-line space-y-3">
+      <div class="flex items-center justify-between px-2">
+        <span class="text-xs font-medium text-slate-400">Weight Unit</span>
+        <div class="inline-flex rounded-lg bg-base p-0.5 border border-line">
+          <button id="unit-kg-btn" class="unit-btn px-2.5 py-1 text-xs font-bold rounded-md bg-indigo-600 text-white">kg</button>
+          <button id="unit-lbs-btn" class="unit-btn px-2.5 py-1 text-xs font-bold rounded-md text-slate-400 hover:text-white">lbs</button>
+        </div>
+      </div>
+
+      <div id="user-sidebar-card" class="p-3 rounded-xl bg-base border border-line">
+        <div class="flex items-center gap-2.5">
+          <div id="user-avatar" class="w-8 h-8 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs font-bold">G</div>
+          <div class="min-w-0 flex-1">
+            <p id="user-display-name" class="text-xs font-semibold text-white truncate">Guest Mode</p>
+            <p id="sync-status-label" class="text-[11px] text-slate-400 truncate">Local Storage</p>
+          </div>
+        </div>
+        <button id="auth-action-btn" class="mt-2.5 w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+          Sign In / Sync
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE TOP HEADER                                                     -->
+  <!-- ===================================================================== -->
+  <header class="md:hidden sticky top-0 z-30 bg-panel/95 backdrop-blur border-b border-line px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
+        <i data-lucide="dumbbell" class="w-4 h-4 text-white"></i>
+      </div>
+      <span class="font-extrabold text-base tracking-tight">RepLog</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="mobile-unit-toggle" class="px-2.5 py-1 rounded-lg bg-base border border-line text-xs font-bold text-slate-300">kg</button>
+      <button id="mobile-auth-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white">Sign In</button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN CONTENT AREA                                                     -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 min-w-0 p-4 md:p-8 pb-24 md:pb-10 max-w-7xl w-full mx-auto">
+
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="tab-dashboard" class="tab-panel space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Dashboard</h2>
+          <p class="text-sm text-slate-400 mt-1" id="dashboard-greeting">Track your consistency, volume, and strength progression.</p>
+        </div>
+        <button id="quick-start-workout-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Start Workout
+        </button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4 md:p-5">
+          <div class="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>TOTAL WORKOUTS</span>
+            <i data-lucide="calendar-check" class="w-4 h-4 text-indigo-400"></i>
+          </div>
+          <p id="kpi-workouts" class="text-2xl md:text-3xl font-extrabold mt-2 text-white">0</p>
+          <p id="kpi-workouts-sub" class="text-xs text-slate-400 mt-1">0 this week</p>
+        </div>
+
+        <div class="card p-4 md:p-5">
+          <div class="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>TOTAL VOLUME</span>
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
+          </div>
+          <p id="kpi-volume" class="text-2xl md:text-3xl font-extrabold mt-2 text-white">0</p>
+          <p id="kpi-volume-sub" class="text-xs text-slate-400 mt-1">All-time lifted</p>
+        </div>
+
+        <div class="card p-4 md:p-5">
+          <div class="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>PERSONAL RECORDS</span>
+            <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
+          </div>
+          <p id="kpi-prs" class="text-2xl md:text-3xl font-extrabold mt-2 text-white">0</p>
+          <p class="text-xs text-slate-400 mt-1">Exercises tracked</p>
+        </div>
+
+        <div class="card p-4 md:p-5">
+          <div class="flex items-center justify-between text-slate-400 text-xs font-semibold">
+            <span>ACTIVE STREAK</span>
+            <i data-lucide="flame" class="w-4 h-4 text-rose-400"></i>
+          </div>
+          <p id="kpi-streak" class="text-2xl md:text-3xl font-extrabold mt-2 text-white">0d</p>
+          <p id="kpi-last-workout" class="text-xs text-slate-400 mt-1">No sessions yet</p>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="card p-5 lg:col-span-2">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-white">Weekly Training Volume</h3>
+              <p class="text-xs text-slate-400">Total weight &times; reps over the last 8 weeks</p>
+            </div>
+          </div>
+          <div class="h-64 relative">
+            <canvas id="chart-weekly-volume"></canvas>
+          </div>
+        </div>
+
+        <div class="card p-5">
+          <div class="mb-4">
+            <h3 class="text-sm font-bold text-white">Muscle Group Split</h3>
+            <p class="text-xs text-slate-400">Completed sets by muscle group</p>
+          </div>
+          <div class="h-64 relative flex items-center justify-center">
+            <canvas id="chart-muscle-split"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Exercise Weight Progression Chart + Top PRs -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="card p-5 lg:col-span-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-white">Exercise Weight Progression</h3>
+              <p class="text-xs text-slate-400">Heaviest working set logged per session</p>
+            </div>
+            <select id="progression-exercise-select" class="bg-base border border-line rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <option value="">Log a workout to view trends</option>
+            </select>
+          </div>
+          <div class="h-60 relative">
+            <canvas id="chart-exercise-progress"></canvas>
+          </div>
+        </div>
+
+        <div class="card p-5 flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm font-bold text-white">Top Personal Records</h3>
+            <p class="text-xs text-slate-400">Heaviest weight logged per exercise</p>
+          </div>
+          <div id="top-prs-list" class="space-y-2.5 overflow-y-auto max-h-60 pr-1 flex-1">
+            <p class="text-xs text-slate-500 py-8 text-center">Complete sets to unlock PR badges.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LOG WORKOUT ==================== -->
+    <section id="tab-workout" class="tab-panel hidden space-y-6">
+      <!-- Idle State: Templates & Start -->
+      <div id="workout-idle-view" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Start a Workout</h2>
+            <p class="text-sm text-slate-400 mt-1">Launch a blank session or pick a pre-built training split.</p>
+          </div>
+          <button id="start-blank-workout-btn" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition">
+            <i data-lucide="play" class="w-4 h-4"></i> Start Empty Workout
+          </button>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Quick Split Templates</h3>
+          <div id="templates-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </div>
+
+      <!-- Active Workout View -->
+      <div id="workout-active-view" class="hidden space-y-5">
+        <!-- Sticky Top Bar -->
+        <div class="card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sticky top-14 md:top-4 z-20 shadow-xl shadow-black/40">
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+            <input id="active-workout-title" type="text" value="Evening Workout" class="bg-transparent text-lg font-extrabold text-white focus:outline-none focus:border-b focus:border-indigo-500 w-full truncate" />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-4 px-3 py-1.5 rounded-xl bg-base border border-line text-xs">
+              <div>
+                <span class="text-slate-400 block text-[10px] uppercase">Duration</span>
+                <span id="workout-timer-display" class="font-mono font-bold text-white text-sm">00:00</span>
+              </div>
+              <div class="w-px h-6 bg-line"></div>
+              <div>
+                <span class="text-slate-400 block text-[10px] uppercase">Volume</span>
+                <span id="workout-volume-display" class="font-bold text-emerald-400 text-sm">0 kg</span>
+              </div>
+              <div class="w-px h-6 bg-line"></div>
+              <div>
+                <span class="text-slate-400 block text-[10px] uppercase">Sets</span>
+                <span id="workout-sets-display" class="font-bold text-indigo-400 text-sm">0</span>
+              </div>
+            </div>
+
+            <button id="open-rest-timer-btn" class="px-3 py-2 rounded-xl bg-panel2 hover:bg-slate-700 border border-line text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+              <i data-lucide="timer" class="w-4 h-4 text-amber-400"></i>
+              <span id="rest-timer-btn-label">Rest</span>
+            </button>
+
+            <button id="cancel-workout-btn" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 transition">
+              Discard
+            </button>
+
+            <button id="finish-workout-btn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg shadow-emerald-600/25 transition">
+              Finish & Save
+            </button>
+          </div>
+        </div>
+
+        <!-- Rest Timer Banner (visible when running) -->
+        <div id="rest-timer-bar" class="hidden card p-3.5 border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <i data-lucide="bell-ring" class="w-5 h-5 text-amber-400"></i>
+            <div>
+              <p class="text-xs font-semibold text-amber-300 uppercase tracking-wide">Rest Timer</p>
+              <p id="rest-countdown-display" class="text-xl font-mono font-extrabold text-white">01:30</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button data-rest-delta="-15" class="rest-delta-btn px-2.5 py-1 rounded-lg bg-base border border-line text-xs font-semibold text-slate-300 hover:text-white">-15s</button>
+            <button data-rest-delta="15" class="rest-delta-btn px-2.5 py-1 rounded-lg bg-base border border-line text-xs font-semibold text-slate-300 hover:text-white">+15s</button>
+            <button id="stop-rest-timer-btn" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950">Skip</button>
+          </div>
+        </div>
+
+        <!-- Exercises Container -->
+        <div id="active-exercises-list" class="space-y-4"></div>
+
+        <!-- Add Exercise & Workout Notes -->
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button id="add-exercise-to-workout-btn" class="flex-1 py-3 rounded-xl border-2 border-dashed border-line hover:border-indigo-500 text-sm font-semibold text-indigo-400 hover:bg-indigo-500/5 flex items-center justify-center gap-2 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i> Add Exercise
+          </button>
+        </div>
+
+        <div class="card p-4">
+          <label class="text-xs font-semibold text-slate-400 block mb-2">Session Notes</label>
+          <textarea id="active-workout-notes" rows="2" placeholder="How did energy, sleep, or form feel today?" class="w-full bg-base border border-line rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: EXERCISES ==================== -->
+    <section id="tab-exercises" class="tab-panel hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Exercise Library</h2>
+          <p class="text-sm text-slate-400 mt-1"><span id="exercise-count-badge">175</span> exercises across all muscle groups and equipment.</p>
+        </div>
+        <button id="open-custom-exercise-modal-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Create Custom Exercise
+        </button>
+      </div>
+
+      <!-- Search & Filters -->
+      <div class="card p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3"></i>
+          <input id="exercise-search-input" type="text" placeholder="Search exercises..." class="w-full bg-base border border-line rounded-xl pl-10 pr-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <select id="exercise-muscle-filter" class="bg-base border border-line rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"></select>
+        <select id="exercise-equipment-filter" class="bg-base border border-line rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"></select>
+      </div>
+
+      <!-- Exercises Grid -->
+      <div id="exercises-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB 4: HISTORY ==================== -->
+    <section id="tab-history" class="tab-panel hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Workout History</h2>
+          <p class="text-sm text-slate-400 mt-1">Review past sessions, export logs, or restore backups.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="export-csv-btn" class="px-3.5 py-2 rounded-xl bg-panel border border-line hover:bg-panel2 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400"></i> Export CSV
+          </button>
+          <button id="export-json-btn" class="px-3.5 py-2 rounded-xl bg-panel border border-line hover:bg-panel2 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <i data-lucide="download" class="w-4 h-4 text-indigo-400"></i> Backup JSON
+          </button>
+          <label class="px-3.5 py-2 rounded-xl bg-panel border border-line hover:bg-panel2 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer transition">
+            <i data-lucide="upload" class="w-4 h-4 text-amber-400"></i> Import JSON
+            <input id="import-json-input" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-4">
+        <div class="card p-10 text-center text-slate-400 text-sm">No workouts logged yet. Start your first session!</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: BODY METRICS ==================== -->
+    <section id="tab-metrics" class="tab-panel hidden space-y-6">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Body Metrics</h2>
+        <p class="text-sm text-slate-400 mt-1">Log bodyweight, body fat %, and key measurements over time.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Log Form -->
+        <form id="metrics-form" class="card p-5 space-y-3.5">
+          <h3 class="text-sm font-bold text-white">New Check-In</h3>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Date</label>
+            <input id="metric-date" type="date" required class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Weight (<span class="unit-label">kg</span>)</label>
+              <input id="metric-weight" type="number" step="0.1" required placeholder="75.0" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Body Fat (%)</label>
+              <input id="metric-bf" type="number" step="0.1" placeholder="15.0" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Chest (cm)</label>
+              <input id="metric-chest" type="number" step="0.5" placeholder="100" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Waist (cm)</label>
+              <input id="metric-waist" type="number" step="0.5" placeholder="80" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Arms (cm)</label>
+              <input id="metric-arms" type="number" step="0.5" placeholder="38" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Thighs (cm)</label>
+              <input id="metric-thighs" type="number" step="0.5" placeholder="58" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition">
+            Save Check-In
+          </button>
+        </form>
+
+        <!-- Bodyweight Trend Chart -->
+        <div class="card p-5 lg:col-span-2 flex flex-col">
+          <div class="mb-4">
+            <h3 class="text-sm font-bold text-white">Bodyweight Trend</h3>
+            <p class="text-xs text-slate-400">Logged check-ins over time</p>
+          </div>
+          <div class="h-64 relative flex-1">
+            <canvas id="chart-bodyweight"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Check-In Table -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-line">
+          <h3 class="text-sm font-bold text-white">Check-In History</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-base text-slate-400 uppercase">
+              <tr>
+                <th class="px-4 py-3">Date</th>
+                <th class="px-4 py-3">Weight</th>
+                <th class="px-4 py-3">Body Fat</th>
+                <th class="px-4 py-3">Chest</th>
+                <th class="px-4 py-3">Waist</th>
+                <th class="px-4 py-3">Arms</th>
+                <th class="px-4 py-3">Thighs</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="metrics-table-body" class="divide-y divide-line text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE BOTTOM NAVIGATION                                              -->
+  <!-- ===================================================================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-panel/95 backdrop-blur border-t border-line grid grid-cols-5 py-2">
+    <button data-tab="dashboard" class="mobile-nav-btn active flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
+      <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Home
+    </button>
+    <button data-tab="workout" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
+      <i data-lucide="flame" class="w-5 h-5"></i> Log
+    </button>
+    <button data-tab="exercises" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
+      <i data-lucide="book-open" class="w-5 h-5"></i> Library
+    </button>
+    <button data-tab="history" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
+      <i data-lucide="history" class="w-5 h-5"></i> History
+    </button>
+    <button data-tab="metrics" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
+      <i data-lucide="scale" class="w-5 h-5"></i> Body
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: AUTHENTICATION                                                 -->
+  <!-- ===================================================================== -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="card w-full max-w-md p-6 relative">
+      <button id="close-auth-modal" class="absolute right-4 top-4 text-slate-400 hover:text-white">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <div class="flex items-center gap-2.5 mb-5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center">
+          <i data-lucide="shield-check" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-extrabold text-white" id="auth-modal-title">Sign In to RepLog</h3>
+          <p class="text-xs text-slate-400">Sync workouts & PRs across all your devices</p>
+        </div>
+      </div>
+
+      <div id="firebase-not-configured-banner" class="hidden mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+        Cloud sync is not configured yet. Add your Firebase keys in <code class="font-mono font-bold">firebase-config.js</code> to enable account sign-in, or continue in local Guest Mode.
+      </div>
+
+      <form id="auth-form" class="space-y-3.5">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Email</label>
+          <input id="auth-email" type="email" required placeholder="you@example.com" class="w-full bg-base border border-line rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Password</label>
+          <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full bg-base border border-line rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <p id="auth-error-msg" class="hidden text-xs text-rose-400"></p>
+        <button type="submit" id="auth-submit-btn" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold text-white transition">
+          Sign In
+        </button>
+      </form>
+
+      <div class="my-4 flex items-center gap-3 text-xs text-slate-500">
+        <div class="flex-1 h-px bg-line"></div>
+        <span>OR</span>
+        <div class="flex-1 h-px bg-line"></div>
+      </div>
+
+      <button id="google-signin-btn" class="w-full py-2.5 rounded-xl bg-base hover:bg-panel2 border border-line text-sm font-semibold text-white flex items-center justify-center gap-2 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/><path fill="#FBBC05" d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.6 7.4C.6 9.3 0 11.6 0 12.5s.6 3.2 1.6 5.1l3.7-2.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5L1.6 17.1C3.5 21 7.4 24 12 24z"/></svg>
+        Continue with Google
+      </button>
+
+      <div class="mt-4 flex items-center justify-between text-xs">
+        <button id="toggle-auth-mode-btn" class="text-indigo-400 hover:underline">Need an account? Sign Up</button>
+        <button id="reset-password-btn" class="text-slate-400 hover:text-white">Forgot password?</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: EXERCISE PICKER (FOR ACTIVE WORKOUT)                           -->
+  <!-- ===================================================================== -->
+  <div id="picker-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="card w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-line flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Add Exercise to Workout</h3>
+        <button id="close-picker-modal" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-4 border-b border-line grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <input id="picker-search-input" type="text" placeholder="Search 175+ exercises..." class="bg-base border border-line rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        <select id="picker-muscle-filter" class="bg-base border border-line rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"></select>
+      </div>
+      <div id="picker-results" class="p-4 overflow-y-auto space-y-2 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CUSTOM EXERCISE CREATOR                                        -->
+  <!-- ===================================================================== -->
+  <div id="custom-exercise-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="card w-full max-w-md p-6 relative">
+      <button id="close-custom-exercise-modal" class="absolute right-4 top-4 text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <h3 class="text-lg font-extrabold text-white mb-4">Create Custom Exercise</h3>
+      <form id="custom-exercise-form" class="space-y-3.5">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Exercise Name</label>
+          <input id="custom-ex-name" type="text" required placeholder="e.g. Incline Cable Chest Press" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Muscle Group</label>
+            <select id="custom-ex-muscle" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-slate-200"></select>
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Equipment</label>
+            <select id="custom-ex-equipment" class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-slate-200"></select>
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Form Cues / Notes</label>
+          <textarea id="custom-ex-cues" rows="2" placeholder="Optional technique tips..." class="w-full bg-base border border-line rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold text-white transition">Save Exercise</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: REST TIMER PRESETS                                             -->
+  <!-- ===================================================================== -->
+  <div id="rest-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="card w-full max-w-sm p-6 relative">
+      <button id="close-rest-modal" class="absolute right-4 top-4 text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <h3 class="text-base font-extrabold text-white mb-1">Start Rest Timer</h3>
+      <p class="text-xs text-slate-400 mb-4">Plays an audio chime when time is up.</p>
+      <div class="grid grid-cols-3 gap-2.5">
+        <button data-rest-sec="30" class="rest-preset-btn py-2.5 rounded-xl bg-base hover:bg-indigo-600 border border-line text-sm font-bold text-white transition">30s</button>
+        <button data-rest-sec="60" class="rest-preset-btn py-2.5 rounded-xl bg-base hover:bg-indigo-600 border border-line text-sm font-bold text-white transition">60s</button>
+        <button data-rest-sec="90" class="rest-preset-btn py-2.5 rounded-xl bg-base hover:bg-indigo-600 border border-line text-sm font-bold text-white transition">90s</button>
+        <button data-rest-sec="120" class="rest-preset-btn py-2.5 rounded-xl bg-base hover:bg-indigo-600 border border-line text-sm font-bold text-white transition">2m</button>
+        <button data-rest-sec="180" class="rest-preset-btn py-2.5 rounded-xl bg-base hover:bg-indigo-600 border border-line text-sm font-bold text-white transition">3m</button>
+        <button data-rest-sec="240" class="rest-preset-btn py-2.5 rounded-xl bg-base hover:bg-indigo-600 border border-line text-sm font-bold text-white transition">4m</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- Main App Module -->
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
