@@ -96,6 +96,35 @@ function findExercise(id) {
   return getAllExercises().find((e) => e.id === id);
 }
 
+function getExerciseSubMuscle(ex) {
+  if (!ex) return 'Other';
+  const name = (ex.name || '').toLowerCase();
+  const muscle = ex.muscle || 'Other';
+
+  if (muscle === 'Chest') {
+    if (/incline|low-to-high|decline push|landmine/.test(name)) return 'Upper Chest';
+    if (/decline|dip|crossover|high-to-low/.test(name)) return 'Lower Chest';
+    return 'Mid Chest';
+  }
+  if (muscle === 'Shoulders') {
+    if (/shrug/.test(name)) return 'Traps';
+    if (/lateral|upright/.test(name)) return 'Side Delts';
+    if (/rear|face pull|reverse pec/.test(name)) return 'Rear Delts';
+    return 'Front Delts';
+  }
+  if (muscle === 'Back') {
+    if (/pulldown|pull-up|chin-up|pullover|straight-arm/.test(name)) return 'Lats';
+    if (/deadlift|extension|hyperextension|rack pull/.test(name)) return 'Lower Back';
+    return 'Mid Back';
+  }
+  if (muscle === 'Abs & Core') {
+    if (/leg raise|knee raise|v-up|dragon flag|mountain/.test(name)) return 'Lower Abs';
+    if (/side plank|russian|woodchopper|pallof|bicycle/.test(name)) return 'Obliques';
+    return 'Upper Abs';
+  }
+  return muscle;
+}
+
 function formatWeight(kgVal) {
   const num = Number(kgVal) || 0;
   if (state.unit === 'lbs') {
@@ -746,6 +775,8 @@ function buildWorkoutExercise(ex) {
     exerciseId: ex.id,
     name: ex.name,
     muscle: ex.muscle || 'Other',
+    subMuscle: getExerciseSubMuscle(ex),
+    collapsed: false,
     sets: defaultSets
   };
 }
@@ -858,42 +889,53 @@ function renderActiveWorkoutExercises() {
       `;
     }).join('');
 
+    const doneCount = ex.sets.filter((s) => s.done).length;
+    const allDone = ex.sets.length > 0 && doneCount === ex.sets.length;
+    const isCollapsed = Boolean(ex.collapsed);
+    const subMuscle = ex.subMuscle || getExerciseSubMuscle(ex);
+
     return `
       <div class="card overflow-hidden">
-        <div class="px-4 py-3.5 bg-panel2/50 border-b border-line flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h4 class="text-sm font-extrabold text-white">${escapeHtml(ex.name)}</h4>
-              ${pr ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">PR: ${formatWeight(pr.maxWeightKg)} ${state.unit} &times; ${pr.repsAtMax}</span>` : ''}
+        <div data-ex="${exIdx}" class="toggle-ex-collapse-area cursor-pointer select-none px-4 py-3.5 bg-panel2/50 ${isCollapsed ? '' : 'border-b border-line'} flex items-center justify-between gap-2 hover:bg-panel2/80 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4 text-slate-400 shrink-0"></i>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="text-sm font-extrabold text-white truncate">${escapeHtml(ex.name)}</h4>
+                ${allDone ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300">&#10003; Completed (${doneCount}/${ex.sets.length})</span>` : `<span class="text-[11px] text-slate-400 font-semibold">${doneCount}/${ex.sets.length} sets</span>`}
+                ${pr ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">PR: ${formatWeight(pr.maxWeightKg)} ${state.unit} &times; ${pr.repsAtMax}</span>` : ''}
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(subMuscle)} (${escapeHtml(ex.muscle)})${pr ? ` &middot; Set ${new Date(pr.date).toLocaleDateString()}` : ''}</p>
             </div>
-            <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(ex.muscle)}${pr ? ` &middot; Set ${new Date(pr.date).toLocaleDateString()}` : ''}</p>
           </div>
-          <button data-ex="${exIdx}" class="remove-ex-btn text-slate-400 hover:text-rose-400 text-xs font-semibold flex items-center gap-1">
+          <button data-ex="${exIdx}" class="remove-ex-btn shrink-0 text-slate-400 hover:text-rose-400 text-xs font-semibold flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-rose-500/10">
             <i data-lucide="x" class="w-4 h-4"></i> Remove
           </button>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left">
-            <thead class="text-[10px] uppercase tracking-wider text-slate-400 bg-base/40">
-              <tr>
-                <th class="py-2 pl-3 pr-1">Set</th>
-                <th class="py-2 px-1">Type</th>
-                <th class="py-2 px-2 hidden sm:table-cell">Previous</th>
-                <th class="py-2 px-1 text-center">Weight (${state.unit})</th>
-                <th class="py-2 px-1 text-center">Reps</th>
-                <th class="py-2 px-1 text-center">Done</th>
-                <th class="py-2 pr-3 pl-1"></th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
+        <div class="${isCollapsed ? 'hidden' : ''}">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead class="text-[10px] uppercase tracking-wider text-slate-400 bg-base/40">
+                <tr>
+                  <th class="py-2 pl-3 pr-1">Set</th>
+                  <th class="py-2 px-1">Type</th>
+                  <th class="py-2 px-2 hidden sm:table-cell">Previous</th>
+                  <th class="py-2 px-1 text-center">Weight (${state.unit})</th>
+                  <th class="py-2 px-1 text-center">Reps</th>
+                  <th class="py-2 px-1 text-center">Done</th>
+                  <th class="py-2 pr-3 pl-1"></th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
 
-        <div class="p-3 border-t border-line/60">
-          <button data-ex="${exIdx}" class="add-set-btn w-full py-1.5 rounded-lg bg-base hover:bg-panel2 border border-line text-xs font-semibold text-indigo-300 transition">
-            + Add Set
-          </button>
+          <div class="p-3 border-t border-line/60">
+            <button data-ex="${exIdx}" class="add-set-btn w-full py-1.5 rounded-lg bg-base hover:bg-panel2 border border-line text-xs font-semibold text-indigo-300 transition">
+              + Add Set
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -933,11 +975,26 @@ function bindActiveWorkoutEvents() {
     });
   });
 
+  container.querySelectorAll('.toggle-ex-collapse-area').forEach((area) => {
+    area.addEventListener('click', (e) => {
+      if (e.target.closest('.remove-ex-btn')) return;
+      const exObj = state.activeWorkout.exercises[area.dataset.ex];
+      exObj.collapsed = !exObj.collapsed;
+      persistActiveWorkout();
+      renderActiveWorkoutExercises();
+    });
+  });
+
   container.querySelectorAll('.toggle-set-done-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const { ex, set } = btn.dataset;
-      const s = state.activeWorkout.exercises[ex].sets[set];
+      const exObj = state.activeWorkout.exercises[ex];
+      const s = exObj.sets[set];
       s.done = !s.done;
+      const allSetsDone = exObj.sets.length > 0 && exObj.sets.every((item) => item.done);
+      if (allSetsDone) {
+        exObj.collapsed = true;
+      }
       persistActiveWorkout();
       renderActiveWorkoutExercises();
       if (s.done) {
@@ -1157,6 +1214,7 @@ function renderExercisesLibrary() {
       if (!ex) return;
       if (!state.activeWorkout) startWorkout(null);
       if (state.activeWorkout.exercises.some((e) => e.exerciseId === ex.id)) return;
+      state.activeWorkout.exercises.forEach((e) => { e.collapsed = true; });
       state.activeWorkout.exercises.push(buildWorkoutExercise(ex));
       persistActiveWorkout();
       renderActiveWorkoutExercises();
@@ -1208,6 +1266,7 @@ function renderPickerResults() {
     btn.addEventListener('click', () => {
       const ex = findExercise(btn.dataset.exId);
       if (!ex || !state.activeWorkout) return;
+      state.activeWorkout.exercises.forEach((e) => { e.collapsed = true; });
       state.activeWorkout.exercises.push(buildWorkoutExercise(ex));
       persistActiveWorkout();
       renderActiveWorkoutExercises();
@@ -1457,7 +1516,20 @@ async function setGender(gender) {
 
 function buildBodyAnatomySVG(gender, targetedSet) {
   const isFullBody = targetedSet.has('Full Body');
-  const cls = (muscle) => (targetedSet.has(muscle) || isFullBody ? 'muscle-region targeted' : 'muscle-region');
+  const cls = (...muscles) => {
+    if (isFullBody || muscles.some((m) => targetedSet.has(m))) return 'muscle-region targeted';
+    return 'muscle-region';
+  };
+
+  const defs = `
+    <defs>
+      <linearGradient id="skinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#f1c29f" />
+        <stop offset="50%" stop-color="#dea17b" />
+        <stop offset="100%" stop-color="#c4815b" />
+      </linearGradient>
+    </defs>
+  `;
 
   if (gender === 'female') {
     return `
@@ -1465,134 +1537,190 @@ function buildBodyAnatomySVG(gender, targetedSet) {
         <!-- FEMALE FRONT -->
         <div class="flex flex-col items-center">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Front</span>
-          <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Female Front Anatomy">
-            <!-- Head & Neck -->
-            <ellipse cx="90" cy="28" rx="15" ry="18" class="body-silhouette" />
-            <rect x="83" y="45" width="14" height="12" rx="4" class="body-silhouette" />
-            <!-- Torso Silhouette (Hourglass) -->
-            <path d="M62 60 Q90 54 118 60 L110 112 Q105 130 118 158 L62 158 Q75 130 70 112 Z" class="body-silhouette" />
-            <!-- Shoulders -->
-            <ellipse cx="56" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-            <ellipse cx="124" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-            <!-- Chest -->
-            <path d="M67 68 Q78 65 89 72 Q89 88 70 88 Q65 80 67 68 Z" class="${cls('Chest')}"><title>Chest</title></path>
-            <path d="M113 68 Q102 65 91 72 Q91 88 110 88 Q115 80 113 68 Z" class="${cls('Chest')}"><title>Chest</title></path>
-            <!-- Abs & Core -->
-            <path d="M76 92 L104 92 L101 142 Q90 148 79 142 Z" class="${cls('Abs & Core')}"><title>Abs &amp; Core</title></path>
+          <svg viewBox="0 0 200 380" class="w-full max-w-[175px] h-auto" aria-label="Female Front Anatomy">
+            ${defs}
+            <!-- Head, Hair & Neck -->
+            <ellipse cx="100" cy="30" rx="16" ry="20" class="body-skin" />
+            <path d="M93 48 L107 48 L109 62 L91 62 Z" class="body-skin" />
+            <!-- Realistic Female Body Silhouette (Skin) -->
+            <path d="M70 64 Q100 58 130 64 Q142 68 144 84 L152 128 L160 172 L151 176 L140 132 L132 95 L122 128 Q119 144 134 176 Q137 195 130 258 L124 345 L110 345 L106 258 L102 195 L98 195 L94 258 L90 345 L76 345 L70 258 Q63 195 66 176 Q81 144 78 128 L68 95 L60 132 L49 176 L40 172 L48 128 L56 84 Q58 68 70 64 Z" class="body-skin" />
+
+            <!-- SUB-MUSCLES (FRONT) -->
+            <!-- Traps -->
+            <path d="M84 58 L93 52 L93 64 L76 66 Z" class="${cls('Traps')}"><title>Traps</title></path>
+            <path d="M116 58 L107 52 L107 64 L124 66 Z" class="${cls('Traps')}"><title>Traps</title></path>
+            <!-- Side Delts -->
+            <ellipse cx="62" cy="76" rx="7" ry="11" transform="rotate(14 62 76)" class="${cls('Side Delts', 'Shoulders')}"><title>Side Delts</title></ellipse>
+            <ellipse cx="138" cy="76" rx="7" ry="11" transform="rotate(-14 138 76)" class="${cls('Side Delts', 'Shoulders')}"><title>Side Delts</title></ellipse>
+            <!-- Front Delts -->
+            <ellipse cx="70" cy="76" rx="7" ry="10" class="${cls('Front Delts', 'Shoulders')}"><title>Front Delts</title></ellipse>
+            <ellipse cx="130" cy="76" rx="7" ry="10" class="${cls('Front Delts', 'Shoulders')}"><title>Front Delts</title></ellipse>
+            <!-- Upper Chest -->
+            <path d="M76 70 Q88 66 99 72 L99 81 L75 81 Z" class="${cls('Upper Chest', 'Chest')}"><title>Upper Chest</title></path>
+            <path d="M124 70 Q112 66 101 72 L101 81 L125 81 Z" class="${cls('Upper Chest', 'Chest')}"><title>Upper Chest</title></path>
+            <!-- Mid Chest -->
+            <path d="M75 82 L99 82 L99 93 Q85 95 75 91 Z" class="${cls('Mid Chest', 'Chest')}"><title>Mid Chest</title></path>
+            <path d="M125 82 L101 82 L101 93 Q115 95 125 91 Z" class="${cls('Mid Chest', 'Chest')}"><title>Mid Chest</title></path>
+            <!-- Lower Chest -->
+            <path d="M77 93 Q88 97 99 94 L99 101 Q87 103 78 99 Z" class="${cls('Lower Chest', 'Chest')}"><title>Lower Chest</title></path>
+            <path d="M123 93 Q112 97 101 94 L101 101 Q113 103 122 99 Z" class="${cls('Lower Chest', 'Chest')}"><title>Lower Chest</title></path>
+            <!-- Upper Abs -->
+            <rect x="89" y="104" width="22" height="25" rx="6" class="${cls('Upper Abs', 'Abs & Core')}"><title>Upper Abs</title></rect>
+            <!-- Lower Abs -->
+            <path d="M90 131 L110 131 L107 158 Q100 164 93 158 Z" class="${cls('Lower Abs', 'Abs & Core')}"><title>Lower Abs</title></path>
+            <!-- Obliques -->
+            <path d="M79 112 L88 112 L89 152 L80 148 Z" class="${cls('Obliques', 'Abs & Core')}"><title>Obliques</title></path>
+            <path d="M121 112 L112 112 L111 152 L120 148 Z" class="${cls('Obliques', 'Abs & Core')}"><title>Obliques</title></path>
             <!-- Biceps -->
-            <ellipse cx="50" cy="102" rx="7" ry="18" transform="rotate(8 50 102)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
-            <ellipse cx="130" cy="102" rx="7" ry="18" transform="rotate(-8 130 102)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+            <ellipse cx="58" cy="108" rx="6.5" ry="17" transform="rotate(10 58 108)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+            <ellipse cx="142" cy="108" rx="6.5" ry="17" transform="rotate(-10 142 108)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
             <!-- Forearms -->
-            <ellipse cx="43" cy="138" rx="5.5" ry="19" transform="rotate(10 43 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
-            <ellipse cx="137" cy="138" rx="5.5" ry="19" transform="rotate(-10 137 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <ellipse cx="50" cy="148" rx="5" ry="18" transform="rotate(12 50 148)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <ellipse cx="150" cy="148" rx="5" ry="18" transform="rotate(-12 150 148)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
             <!-- Quads -->
-            <path d="M63 160 L87 160 L84 236 L67 236 Z" rx="10" class="${cls('Quads')}"><title>Quads</title></path>
-            <path d="M93 160 L117 160 L113 236 L96 236 Z" rx="10" class="${cls('Quads')}"><title>Quads</title></path>
-            <!-- Lower Legs / Calves (front view subtle) -->
-            <path d="M69 242 L83 242 L80 315 L71 315 Z" class="${cls('Calves')}"><title>Calves</title></path>
-            <path d="M97 242 L111 242 L109 315 L100 315 Z" class="${cls('Calves')}"><title>Calves</title></path>
+            <path d="M71 182 Q84 178 96 186 L93 254 L74 254 Z" class="${cls('Quads')}"><title>Quads</title></path>
+            <path d="M129 182 Q116 178 104 186 L107 254 L126 254 Z" class="${cls('Quads')}"><title>Quads</title></path>
+            <!-- Calves (front subtle) -->
+            <path d="M76 266 L89 266 L87 332 L79 332 Z" class="${cls('Calves')}"><title>Calves</title></path>
+            <path d="M124 266 L111 266 L113 332 L121 332 Z" class="${cls('Calves')}"><title>Calves</title></path>
           </svg>
         </div>
 
         <!-- FEMALE BACK -->
         <div class="flex flex-col items-center">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Back</span>
-          <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Female Back Anatomy">
-            <!-- Head & Neck -->
-            <ellipse cx="90" cy="28" rx="15" ry="18" class="body-silhouette" />
-            <rect x="83" y="45" width="14" height="12" rx="4" class="body-silhouette" />
-            <!-- Torso Silhouette -->
-            <path d="M62 60 Q90 54 118 60 L110 112 Q105 130 118 158 L62 158 Q75 130 70 112 Z" class="body-silhouette" />
-            <!-- Rear Shoulders -->
-            <ellipse cx="56" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-            <ellipse cx="124" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-            <!-- Back (Traps + Lats) -->
-            <path d="M66 64 L114 64 L106 124 L74 124 Z" class="${cls('Back')}"><title>Back</title></path>
+          <svg viewBox="0 0 200 380" class="w-full max-w-[175px] h-auto" aria-label="Female Back Anatomy">
+            ${defs}
+            <ellipse cx="100" cy="30" rx="16" ry="20" class="body-skin" />
+            <path d="M93 48 L107 48 L109 62 L91 62 Z" class="body-skin" />
+            <path d="M70 64 Q100 58 130 64 Q142 68 144 84 L152 128 L160 172 L151 176 L140 132 L132 95 L122 128 Q119 144 134 176 Q137 195 130 258 L124 345 L110 345 L106 258 L102 195 L98 195 L94 258 L90 345 L76 345 L70 258 Q63 195 66 176 Q81 144 78 128 L68 95 L60 132 L49 176 L40 172 L48 128 L56 84 Q58 68 70 64 Z" class="body-skin" />
+
+            <!-- SUB-MUSCLES (BACK) -->
+            <!-- Traps -->
+            <path d="M84 58 L100 52 L116 58 L112 80 L100 88 L88 80 Z" class="${cls('Traps')}"><title>Traps</title></path>
+            <!-- Rear Delts -->
+            <ellipse cx="66" cy="76" rx="9" ry="11" class="${cls('Rear Delts', 'Shoulders')}"><title>Rear Delts</title></ellipse>
+            <ellipse cx="134" cy="76" rx="9" ry="11" class="${cls('Rear Delts', 'Shoulders')}"><title>Rear Delts</title></ellipse>
+            <!-- Lats -->
+            <path d="M74 86 L88 86 L86 126 L77 120 Z" class="${cls('Lats', 'Back')}"><title>Lats</title></path>
+            <path d="M126 86 L112 86 L114 126 L123 120 Z" class="${cls('Lats', 'Back')}"><title>Lats</title></path>
+            <!-- Mid Back -->
+            <rect x="89" y="88" width="22" height="32" rx="5" class="${cls('Mid Back', 'Back')}"><title>Mid Back</title></rect>
+            <!-- Lower Back -->
+            <path d="M86 123 L114 123 L112 146 L88 146 Z" class="${cls('Lower Back', 'Back')}"><title>Lower Back</title></path>
             <!-- Triceps -->
-            <ellipse cx="50" cy="102" rx="7" ry="18" transform="rotate(8 50 102)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
-            <ellipse cx="130" cy="102" rx="7" ry="18" transform="rotate(-8 130 102)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+            <ellipse cx="58" cy="108" rx="6.5" ry="17" transform="rotate(10 58 108)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+            <ellipse cx="142" cy="108" rx="6.5" ry="17" transform="rotate(-10 142 108)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
             <!-- Forearms -->
-            <ellipse cx="43" cy="138" rx="5.5" ry="19" transform="rotate(10 43 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
-            <ellipse cx="137" cy="138" rx="5.5" ry="19" transform="rotate(-10 137 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <ellipse cx="50" cy="148" rx="5" ry="18" transform="rotate(12 50 148)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <ellipse cx="150" cy="148" rx="5" ry="18" transform="rotate(-12 150 148)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
             <!-- Glutes -->
-            <ellipse cx="76" cy="154" rx="14" ry="17" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
-            <ellipse cx="104" cy="154" rx="14" ry="17" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+            <ellipse cx="84" cy="172" rx="15" ry="18" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+            <ellipse cx="116" cy="172" rx="15" ry="18" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
             <!-- Hamstrings -->
-            <path d="M65 174 L86 174 L83 238 L68 238 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
-            <path d="M94 174 L115 174 L112 238 L97 238 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+            <path d="M72 194 L95 194 L92 256 L75 256 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+            <path d="M128 194 L105 194 L108 256 L125 256 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
             <!-- Calves -->
-            <ellipse cx="75" cy="276" rx="8.5" ry="30" class="${cls('Calves')}"><title>Calves</title></ellipse>
-            <ellipse cx="105" cy="276" rx="8.5" ry="30" class="${cls('Calves')}"><title>Calves</title></ellipse>
+            <ellipse cx="83" cy="296" rx="8.5" ry="30" class="${cls('Calves')}"><title>Calves</title></ellipse>
+            <ellipse cx="117" cy="296" rx="8.5" ry="30" class="${cls('Calves')}"><title>Calves</title></ellipse>
           </svg>
         </div>
       </div>
     `;
   }
 
-  // MALE (default)
+  // MALE (Realistic Anatomical Proportions)
   return `
     <div class="grid grid-cols-2 gap-4 w-full max-w-md mx-auto">
       <!-- MALE FRONT -->
       <div class="flex flex-col items-center">
         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Front</span>
-        <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Male Front Anatomy">
+        <svg viewBox="0 0 200 380" class="w-full max-w-[175px] h-auto" aria-label="Male Front Anatomy">
+          ${defs}
           <!-- Head & Neck -->
-          <ellipse cx="90" cy="27" rx="16" ry="19" class="body-silhouette" />
-          <rect x="81" y="45" width="18" height="13" rx="4" class="body-silhouette" />
-          <!-- Torso Silhouette (Broad Shoulders / V-Taper) -->
-          <path d="M54 60 Q90 52 126 60 L116 124 L114 158 L66 158 L64 124 Z" class="body-silhouette" />
-          <!-- Shoulders -->
-          <ellipse cx="50" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-          <ellipse cx="130" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-          <!-- Chest -->
-          <path d="M62 66 L88 68 L88 94 L64 92 Z" class="${cls('Chest')}"><title>Chest</title></path>
-          <path d="M118 66 L92 68 L92 94 L116 92 Z" class="${cls('Chest')}"><title>Chest</title></path>
-          <!-- Abs & Core -->
-          <rect x="74" y="98" width="32" height="50" rx="8" class="${cls('Abs & Core')}"><title>Abs &amp; Core</title></rect>
+          <ellipse cx="100" cy="28" rx="17" ry="21" class="body-skin" />
+          <path d="M90 47 L110 47 L113 62 L87 62 Z" class="body-skin" />
+          <!-- Realistic Male Body Silhouette (Skin) -->
+          <path d="M62 64 Q100 56 138 64 Q152 68 154 86 L160 132 L166 178 L155 182 L145 136 L138 98 L128 140 L127 176 L130 258 L124 348 L109 348 L105 258 L102 192 L98 192 L95 258 L91 348 L76 348 L70 258 L73 176 L72 140 L62 98 L55 136 L45 182 L34 178 L40 132 L46 86 Q48 68 62 64 Z" class="body-skin" />
+
+          <!-- SUB-MUSCLES (FRONT) -->
+          <!-- Traps -->
+          <path d="M82 58 L91 50 L91 64 L70 66 Z" class="${cls('Traps')}"><title>Traps</title></path>
+          <path d="M118 58 L109 50 L109 64 L130 66 Z" class="${cls('Traps')}"><title>Traps</title></path>
+          <!-- Side Delts -->
+          <ellipse cx="54" cy="78" rx="8" ry="13" transform="rotate(10 54 78)" class="${cls('Side Delts', 'Shoulders')}"><title>Side Delts</title></ellipse>
+          <ellipse cx="146" cy="78" rx="8" ry="13" transform="rotate(-10 146 78)" class="${cls('Side Delts', 'Shoulders')}"><title>Side Delts</title></ellipse>
+          <!-- Front Delts -->
+          <ellipse cx="64" cy="78" rx="8" ry="11" class="${cls('Front Delts', 'Shoulders')}"><title>Front Delts</title></ellipse>
+          <ellipse cx="136" cy="78" rx="8" ry="11" class="${cls('Front Delts', 'Shoulders')}"><title>Front Delts</title></ellipse>
+          <!-- Upper Chest -->
+          <path d="M71 70 L99 72 L99 82 L71 81 Z" class="${cls('Upper Chest', 'Chest')}"><title>Upper Chest</title></path>
+          <path d="M129 70 L101 72 L101 82 L129 81 Z" class="${cls('Upper Chest', 'Chest')}"><title>Upper Chest</title></path>
+          <!-- Mid Chest -->
+          <path d="M71 83 L99 83 L99 95 L72 94 Z" class="${cls('Mid Chest', 'Chest')}"><title>Mid Chest</title></path>
+          <path d="M129 83 L101 83 L101 95 L128 94 Z" class="${cls('Mid Chest', 'Chest')}"><title>Mid Chest</title></path>
+          <!-- Lower Chest -->
+          <path d="M73 96 L99 96 L99 104 Q85 106 74 102 Z" class="${cls('Lower Chest', 'Chest')}"><title>Lower Chest</title></path>
+          <path d="M127 96 L101 96 L101 104 Q115 106 126 102 Z" class="${cls('Lower Chest', 'Chest')}"><title>Lower Chest</title></path>
+          <!-- Upper Abs -->
+          <rect x="86" y="108" width="28" height="28" rx="6" class="${cls('Upper Abs', 'Abs & Core')}"><title>Upper Abs</title></rect>
+          <!-- Lower Abs -->
+          <path d="M87 138 L113 138 L110 168 Q100 174 90 168 Z" class="${cls('Lower Abs', 'Abs & Core')}"><title>Lower Abs</title></path>
+          <!-- Obliques -->
+          <path d="M74 114 L84 114 L85 162 L75 156 Z" class="${cls('Obliques', 'Abs & Core')}"><title>Obliques</title></path>
+          <path d="M126 114 L116 114 L115 162 L125 156 Z" class="${cls('Obliques', 'Abs & Core')}"><title>Obliques</title></path>
           <!-- Biceps -->
-          <ellipse cx="44" cy="105" rx="9" ry="20" transform="rotate(6 44 105)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
-          <ellipse cx="136" cy="105" rx="9" ry="20" transform="rotate(-6 136 105)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+          <ellipse cx="51" cy="112" rx="8.5" ry="19" transform="rotate(8 51 112)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+          <ellipse cx="149" cy="112" rx="8.5" ry="19" transform="rotate(-8 149 112)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
           <!-- Forearms -->
-          <ellipse cx="38" cy="144" rx="7" ry="20" transform="rotate(8 38 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
-          <ellipse cx="142" cy="144" rx="7" ry="20" transform="rotate(-8 142 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <ellipse cx="44" cy="154" rx="6.5" ry="20" transform="rotate(10 44 154)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <ellipse cx="156" cy="154" rx="6.5" ry="20" transform="rotate(-10 156 154)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
           <!-- Quads -->
-          <path d="M64 162 L88 162 L85 240 L67 240 Z" class="${cls('Quads')}"><title>Quads</title></path>
-          <path d="M92 162 L116 162 L113 240 L95 240 Z" class="${cls('Quads')}"><title>Quads</title></path>
-          <!-- Lower Legs / Calves -->
-          <path d="M69 246 L84 246 L81 318 L71 318 Z" class="${cls('Calves')}"><title>Calves</title></path>
-          <path d="M96 246 L111 246 L109 318 L99 318 Z" class="${cls('Calves')}"><title>Calves</title></path>
+          <path d="M73 180 L97 184 L94 256 L73 256 Z" class="${cls('Quads')}"><title>Quads</title></path>
+          <path d="M127 180 L103 184 L106 256 L127 256 Z" class="${cls('Quads')}"><title>Quads</title></path>
+          <!-- Calves -->
+          <path d="M76 266 L91 266 L88 336 L78 336 Z" class="${cls('Calves')}"><title>Calves</title></path>
+          <path d="M124 266 L109 266 L112 336 L122 336 Z" class="${cls('Calves')}"><title>Calves</title></path>
         </svg>
       </div>
 
       <!-- MALE BACK -->
       <div class="flex flex-col items-center">
         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Back</span>
-        <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Male Back Anatomy">
-          <!-- Head & Neck -->
-          <ellipse cx="90" cy="27" rx="16" ry="19" class="body-silhouette" />
-          <rect x="81" y="45" width="18" height="13" rx="4" class="body-silhouette" />
-          <!-- Torso Silhouette -->
-          <path d="M54 60 Q90 52 126 60 L116 124 L114 158 L66 158 L64 124 Z" class="body-silhouette" />
-          <!-- Rear Shoulders -->
-          <ellipse cx="50" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-          <ellipse cx="130" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
-          <!-- Back (Traps + Lats) -->
-          <path d="M60 64 L120 64 L110 130 L70 130 Z" class="${cls('Back')}"><title>Back</title></path>
+        <svg viewBox="0 0 200 380" class="w-full max-w-[175px] h-auto" aria-label="Male Back Anatomy">
+          ${defs}
+          <ellipse cx="100" cy="28" rx="17" ry="21" class="body-skin" />
+          <path d="M90 47 L110 47 L113 62 L87 62 Z" class="body-skin" />
+          <path d="M62 64 Q100 56 138 64 Q152 68 154 86 L160 132 L166 178 L155 182 L145 136 L138 98 L128 140 L127 176 L130 258 L124 348 L109 348 L105 258 L102 192 L98 192 L95 258 L91 348 L76 348 L70 258 L73 176 L72 140 L62 98 L55 136 L45 182 L34 178 L40 132 L46 86 Q48 68 62 64 Z" class="body-skin" />
+
+          <!-- SUB-MUSCLES (BACK) -->
+          <!-- Traps -->
+          <path d="M80 58 L100 50 L120 58 L115 84 L100 94 L85 84 Z" class="${cls('Traps')}"><title>Traps</title></path>
+          <!-- Rear Delts -->
+          <ellipse cx="59" cy="78" rx="10" ry="13" class="${cls('Rear Delts', 'Shoulders')}"><title>Rear Delts</title></ellipse>
+          <ellipse cx="141" cy="78" rx="10" ry="13" class="${cls('Rear Delts', 'Shoulders')}"><title>Rear Delts</title></ellipse>
+          <!-- Lats -->
+          <path d="M68 88 L86 88 L84 134 L73 126 Z" class="${cls('Lats', 'Back')}"><title>Lats</title></path>
+          <path d="M132 88 L114 88 L116 134 L127 126 Z" class="${cls('Lats', 'Back')}"><title>Lats</title></path>
+          <!-- Mid Back -->
+          <rect x="87" y="92" width="26" height="34" rx="5" class="${cls('Mid Back', 'Back')}"><title>Mid Back</title></rect>
+          <!-- Lower Back -->
+          <path d="M84 128 L116 128 L114 154 L86 154 Z" class="${cls('Lower Back', 'Back')}"><title>Lower Back</title></path>
           <!-- Triceps -->
-          <ellipse cx="44" cy="105" rx="9" ry="20" transform="rotate(6 44 105)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
-          <ellipse cx="136" cy="105" rx="9" ry="20" transform="rotate(-6 136 105)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+          <ellipse cx="51" cy="112" rx="8.5" ry="19" transform="rotate(8 51 112)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+          <ellipse cx="149" cy="112" rx="8.5" ry="19" transform="rotate(-8 149 112)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
           <!-- Forearms -->
-          <ellipse cx="38" cy="144" rx="7" ry="20" transform="rotate(8 38 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
-          <ellipse cx="142" cy="144" rx="7" ry="20" transform="rotate(-8 142 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <ellipse cx="44" cy="154" rx="6.5" ry="20" transform="rotate(10 44 154)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <ellipse cx="156" cy="154" rx="6.5" ry="20" transform="rotate(-10 156 154)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
           <!-- Glutes -->
-          <ellipse cx="77" cy="154" rx="13" ry="15" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
-          <ellipse cx="103" cy="154" rx="13" ry="15" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+          <ellipse cx="86" cy="174" rx="14" ry="16" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+          <ellipse cx="114" cy="174" rx="14" ry="16" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
           <!-- Hamstrings -->
-          <path d="M65 172 L87 172 L84 240 L68 240 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
-          <path d="M93 172 L115 172 L112 240 L96 240 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+          <path d="M73 194 L96 194 L93 258 L75 258 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+          <path d="M127 194 L104 194 L107 258 L125 258 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
           <!-- Calves -->
-          <ellipse cx="76" cy="278" rx="9.5" ry="31" class="${cls('Calves')}"><title>Calves</title></ellipse>
-          <ellipse cx="104" cy="278" rx="9.5" ry="31" class="${cls('Calves')}"><title>Calves</title></ellipse>
+          <ellipse cx="84" cy="298" rx="9.5" ry="32" class="${cls('Calves')}"><title>Calves</title></ellipse>
+          <ellipse cx="116" cy="298" rx="9.5" ry="32" class="${cls('Calves')}"><title>Calves</title></ellipse>
         </svg>
       </div>
     </div>
@@ -1623,11 +1751,13 @@ function renderTodayReport() {
     if (onlyDone) hasLiveSets = true;
 
     const muscle = ex.muscle || 'Other';
-    muscleCounts.set(muscle, (muscleCounts.get(muscle) || 0) + sets.length);
+    const subMuscle = ex.subMuscle || getExerciseSubMuscle(ex);
+    muscleCounts.set(subMuscle, (muscleCounts.get(subMuscle) || 0) + sets.length);
 
     const existing = exerciseMap.get(ex.exerciseId) || {
       name: ex.name,
       muscle,
+      subMuscle,
       setsCount: 0,
       maxKg: 0,
       volKg: 0
@@ -1663,16 +1793,16 @@ function renderTodayReport() {
   }
 
   const selectedEx = state.selectedTodayExerciseId ? exerciseMap.get(state.selectedTodayExerciseId) : null;
-  const targetedSet = selectedEx ? new Set([selectedEx.muscle]) : new Set(muscleCounts.keys());
+  const targetedSet = selectedEx ? new Set([selectedEx.subMuscle]) : new Set(muscleCounts.keys());
 
   // Update Body Map subtitle, reset button, and Cardio badge
   const mapSubtitle = $('today-map-subtitle');
   const resetBtn = $('today-reset-filter-btn');
   if (selectedEx) {
-    mapSubtitle.innerHTML = `Showing <strong class="text-indigo-300">${escapeHtml(selectedEx.muscle)}</strong> for ${escapeHtml(selectedEx.name)}`;
+    mapSubtitle.innerHTML = `Showing <strong class="text-red-400">${escapeHtml(selectedEx.subMuscle)}</strong> for ${escapeHtml(selectedEx.name)}`;
     resetBtn.classList.remove('hidden');
   } else {
-    mapSubtitle.textContent = 'Highlighted areas show all muscles trained today';
+    mapSubtitle.textContent = 'Highlighted areas show all sub-muscles trained today';
     resetBtn.classList.add('hidden');
   }
   $('today-cardio-badge').classList.toggle('hidden', !targetedSet.has('Cardio'));
@@ -1688,11 +1818,11 @@ function renderTodayReport() {
     pillsEl.innerHTML = [...muscleCounts.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([muscle, count]) => {
-        const isHighlighted = !selectedEx || selectedEx.muscle === muscle;
+        const isHighlighted = !selectedEx || selectedEx.subMuscle === muscle;
         return `
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition ${
             isHighlighted
-              ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-300'
+              ? 'bg-red-500/15 border-red-500/40 text-red-300'
               : 'bg-base border-line text-slate-500 opacity-60'
           }">
             ${escapeHtml(muscle)}
@@ -1719,8 +1849,8 @@ function renderTodayReport() {
           <div class="min-w-0">
             <p class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</p>
             <div class="flex flex-wrap items-center gap-1.5 mt-1">
-              <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-500/30 text-[10px] font-bold text-indigo-300">
-                ${escapeHtml(item.muscle)}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-red-500/15 border border-red-500/35 text-[10px] font-bold text-red-300">
+                ${escapeHtml(item.subMuscle)}
               </span>
               <span class="text-[11px] text-slate-400">${item.setsCount} ${item.setsCount === 1 ? 'set' : 'sets'}</span>
             </div>
