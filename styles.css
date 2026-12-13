@@ -100,3 +100,23 @@ input[type="number"]::-webkit-outer-spin-button {
   background: rgba(5, 8, 15, 0.78);
   backdrop-filter: blur(6px);
 }
+
+/* Anatomy Body Map */
+.body-silhouette {
+  fill: #141a26;
+  stroke: #334155;
+  stroke-width: 1.5;
+}
+
+.muscle-region {
+  fill: #1e293b;
+  stroke: #334155;
+  stroke-width: 1;
+  transition: fill 0.25s ease, filter 0.25s ease, stroke 0.25s ease;
+}
+
+.muscle-region.targeted {
+  fill: #6366f1;
+  stroke: #a5b4fc;
+  filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.7));
+}

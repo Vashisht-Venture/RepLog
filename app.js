@@ -42,12 +42,12 @@ const state = {
   unsubscribers: [],
 
   unit: localStorage.getItem('replog_unit') || 'kg', // 'kg' | 'lbs'
+  gender: localStorage.getItem('replog_gender') || 'male', // 'male' | 'female'
   workouts: [],
   customExercises: [],
   bodyMetrics: [],
 
-  activeWorkout: null, // { id, title, startTime, exercises: [{ exerciseId, name, muscle, sets: [{ type, weight, reps, done }] }], notes }
-  workoutTimerInterval: null,
+  activeWorkout: null, // { id, title, exercises: [{ exerciseId, name, muscle, sets: [{ type, weight, reps, done }] }], notes }
 
   restRemaining: 0,
   restInterval: null,
@@ -222,7 +222,17 @@ function subscribeUserData(userId) {
     renderBodyMetrics();
   });
 
-  state.unsubscribers.push(u1, u2, u3);
+  const pDoc = doc(state.db, 'users', userId, 'profile', 'settings');
+  const u4 = onSnapshot(pDoc, (snap) => {
+    if (snap.exists() && snap.data().gender) {
+      state.gender = snap.data().gender;
+      localStorage.setItem('replog_gender', state.gender);
+      updateGenderButtons();
+      renderTodayReport();
+    }
+  });
+
+  state.unsubscribers.push(u1, u2, u3, u4);
 }
 
 async function saveWorkoutRecord(workout) {
@@ -708,7 +718,6 @@ function startWorkout(templateId = null) {
   state.activeWorkout = {
     id: uid(),
     title,
-    startTime: Date.now(),
     exercises,
     notes: ''
   };
@@ -765,15 +774,6 @@ function showActiveWorkoutUI() {
 
   $('active-workout-title').value = state.activeWorkout.title;
   $('active-workout-notes').value = state.activeWorkout.notes || '';
-
-  if (state.workoutTimerInterval) clearInterval(state.workoutTimerInterval);
-  const updateClock = () => {
-    if (!state.activeWorkout) return;
-    const elapsed = (Date.now() - state.activeWorkout.startTime) / 1000;
-    $('workout-timer-display').textContent = formatDuration(elapsed);
-  };
-  updateClock();
-  state.workoutTimerInterval = setInterval(updateClock, 1000);
 
   renderActiveWorkoutExercises();
 }
@@ -860,9 +860,12 @@ function renderActiveWorkoutExercises() {
     return `
       <div class="card overflow-hidden">
         <div class="px-4 py-3.5 bg-panel2/50 border-b border-line flex items-center justify-between gap-2">
-          <div>
-            <h4 class="text-sm font-extrabold text-white">${escapeHtml(ex.name)}</h4>
-            <p class="text-[11px] text-slate-400">${escapeHtml(ex.muscle)}${pr ? ` &middot; Best: <span class="text-amber-300 font-semibold">${formatWeight(pr.maxWeightKg)} ${state.unit}</span>` : ''}</p>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="text-sm font-extrabold text-white">${escapeHtml(ex.name)}</h4>
+              ${pr ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">PR: ${formatWeight(pr.maxWeightKg)} ${state.unit} &times; ${pr.repsAtMax}</span>` : ''}
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(ex.muscle)}${pr ? ` &middot; Set ${new Date(pr.date).toLocaleDateString()}` : ''}</p>
           </div>
           <button data-ex="${exIdx}" class="remove-ex-btn text-slate-400 hover:text-rose-400 text-xs font-semibold flex items-center gap-1">
             <i data-lucide="x" class="w-4 h-4"></i> Remove
@@ -1018,7 +1021,6 @@ async function finishWorkout() {
     id: state.activeWorkout.id,
     title: $('active-workout-title').value.trim() || 'Workout',
     date: new Date().toISOString(),
-    durationSec: Math.round((Date.now() - state.activeWorkout.startTime) / 1000),
     totalVolumeKg: Number(totalVolumeKg.toFixed(2)),
     totalSets,
     notes: $('active-workout-notes').value.trim(),
@@ -1039,7 +1041,6 @@ async function finishWorkout() {
 function endActiveWorkoutSession() {
   state.activeWorkout = null;
   persistActiveWorkout();
-  if (state.workoutTimerInterval) clearInterval(state.workoutTimerInterval);
   stopRestTimer();
   $('workout-active-view').classList.add('hidden');
   $('workout-idle-view').classList.remove('hidden');
@@ -1119,31 +1120,49 @@ function renderExercisesLibrary() {
     return;
   }
 
-  grid.innerHTML = filtered.map((ex) => `
+  const prs = computeExercisePRs();
+  const activeIds = new Set((state.activeWorkout?.exercises || []).map((e) => e.exerciseId));
+
+  grid.innerHTML = filtered.map((ex) => {
+    const pr = prs.get(ex.id);
+    const alreadyAdded = activeIds.has(ex.id);
+    return `
     <div class="card card-hover p-4 flex flex-col justify-between">
       <div>
         <div class="flex items-center justify-between gap-2 mb-2">
           <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 text-[11px] font-bold">${escapeHtml(ex.muscle)}</span>
           <span class="text-[11px] text-slate-400">${escapeHtml(ex.equipment)}${ex.custom ? ' &middot; Custom' : ''}</span>
         </div>
-        <h4 class="text-sm font-bold text-white mb-1.5">${escapeHtml(ex.name)}</h4>
+        <div class="flex items-start justify-between gap-2 mb-1.5">
+          <h4 class="text-sm font-bold text-white">${escapeHtml(ex.name)}</h4>
+          ${pr ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">PR ${formatWeight(pr.maxWeightKg)}${state.unit}</span>` : ''}
+        </div>
         <p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(ex.cues || 'Focus on controlled form and full range of motion.')}</p>
       </div>
-      <button data-ex-id="${escapeHtml(ex.id)}" class="quick-add-ex-btn mt-4 w-full py-2 rounded-xl bg-base hover:bg-indigo-600 border border-line text-xs font-semibold text-slate-200 hover:text-white transition">
-        + Add to Active Workout
+      <button data-ex-id="${escapeHtml(ex.id)}" ${alreadyAdded ? 'disabled' : ''} class="quick-add-ex-btn mt-4 w-full py-2 rounded-xl border text-xs font-semibold transition ${
+        alreadyAdded
+          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 cursor-not-allowed'
+          : 'bg-base hover:bg-indigo-600 border-line text-slate-200 hover:text-white'
+      }">
+        ${alreadyAdded ? '&#10003; In Active Workout' : '+ Add to Active Workout'}
       </button>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
-  grid.querySelectorAll('.quick-add-ex-btn').forEach((btn) => {
+  grid.querySelectorAll('.quick-add-ex-btn:not([disabled])').forEach((btn) => {
     btn.addEventListener('click', () => {
       const ex = findExercise(btn.dataset.exId);
       if (!ex) return;
       if (!state.activeWorkout) startWorkout(null);
+      if (state.activeWorkout.exercises.some((e) => e.exerciseId === ex.id)) return;
       state.activeWorkout.exercises.push(buildWorkoutExercise(ex));
       persistActiveWorkout();
       renderActiveWorkoutExercises();
-      showToast(`Added ${ex.name} to workout`, 'success');
+      renderExercisesLibrary();
+      const pr = computeExercisePRs().get(ex.id);
+      const prText = pr ? ` • PR: ${formatWeight(pr.maxWeightKg)} ${state.unit} × ${pr.repsAtMax}` : '';
+      showToast(`Added ${ex.name}${prText}`, 'success');
       switchTab('workout');
     });
   });
@@ -1152,23 +1171,37 @@ function renderExercisesLibrary() {
 function renderPickerResults() {
   const q = ($('picker-search-input').value || '').toLowerCase().trim();
   const muscle = $('picker-muscle-filter').value || 'All';
+  const addedIds = new Set((state.activeWorkout?.exercises || []).map((e) => e.exerciseId));
+  const prs = computeExercisePRs();
 
   const filtered = getAllExercises().filter((e) => {
+    if (addedIds.has(e.id)) return false;
     const matchQ = !q || e.name.toLowerCase().includes(q) || e.muscle.toLowerCase().includes(q);
     const matchM = muscle === 'All' || e.muscle === muscle;
     return matchQ && matchM;
   });
 
   const list = $('picker-results');
-  list.innerHTML = filtered.slice(0, 80).map((ex) => `
-    <button data-ex-id="${escapeHtml(ex.id)}" class="picker-item-btn w-full text-left p-3 rounded-xl bg-base hover:bg-panel2 border border-line flex items-center justify-between transition">
-      <div>
-        <p class="text-sm font-bold text-white">${escapeHtml(ex.name)}</p>
+  if (!filtered.length) {
+    list.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">No available exercises match your search (exercises already in your workout are hidden).</p>`;
+    return;
+  }
+
+  list.innerHTML = filtered.slice(0, 80).map((ex) => {
+    const pr = prs.get(ex.id);
+    return `
+    <button data-ex-id="${escapeHtml(ex.id)}" class="picker-item-btn w-full text-left p-3 rounded-xl bg-base hover:bg-panel2 border border-line flex items-center justify-between gap-3 transition">
+      <div class="min-w-0">
+        <p class="text-sm font-bold text-white truncate">${escapeHtml(ex.name)}</p>
         <p class="text-xs text-slate-400">${escapeHtml(ex.muscle)} &middot; ${escapeHtml(ex.equipment)}</p>
       </div>
-      <span class="px-2.5 py-1 rounded-lg bg-indigo-600/20 text-indigo-300 text-xs font-bold">+ Add</span>
+      <div class="flex items-center gap-2 shrink-0">
+        ${pr ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">PR: ${formatWeight(pr.maxWeightKg)} ${state.unit} &times; ${pr.repsAtMax}</span>` : ''}
+        <span class="px-2.5 py-1 rounded-lg bg-indigo-600/20 text-indigo-300 text-xs font-bold">+ Add</span>
+      </div>
     </button>
-  `).join('');
+  `;
+  }).join('');
 
   list.querySelectorAll('.picker-item-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1177,8 +1210,11 @@ function renderPickerResults() {
       state.activeWorkout.exercises.push(buildWorkoutExercise(ex));
       persistActiveWorkout();
       renderActiveWorkoutExercises();
+      renderExercisesLibrary();
       $('picker-modal').classList.add('hidden');
-      showToast(`Added ${ex.name}`, 'success');
+      const pr = prs.get(ex.id);
+      const prText = pr ? ` • PR: ${formatWeight(pr.maxWeightKg)} ${state.unit} × ${pr.repsAtMax}` : '';
+      showToast(`Added ${ex.name}${prText}`, 'success');
     });
   });
 }
@@ -1243,8 +1279,6 @@ function renderHistory() {
           </div>
           <div class="flex items-center gap-3">
             <div class="flex items-center gap-3 text-xs bg-base border border-line px-3 py-1.5 rounded-xl">
-              <span class="text-slate-300 font-semibold">${formatDuration(w.durationSec || 0)}</span>
-              <span class="text-slate-600">|</span>
               <span class="text-emerald-400 font-bold">${formatVolume(w.totalVolumeKg || 0)}</span>
               <span class="text-slate-600">|</span>
               <span class="text-indigo-300 font-semibold">${w.totalSets || 0} sets</span>
@@ -1386,6 +1420,288 @@ function renderBodyMetrics() {
 }
 
 // ----------------------------------------------------------------------------
+// Today's Daily Track Report & Male/Female Targeted Body Map
+// ----------------------------------------------------------------------------
+function getLocalDateKey(dateObj = new Date()) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function updateGenderButtons() {
+  const maleBtn = $('gender-male-btn');
+  const femaleBtn = $('gender-female-btn');
+  if (!maleBtn || !femaleBtn) return;
+
+  maleBtn.className = state.gender === 'male'
+    ? 'gender-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition'
+    : 'gender-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+  femaleBtn.className = state.gender === 'female'
+    ? 'gender-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition'
+    : 'gender-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+}
+
+async function setGender(gender) {
+  state.gender = gender;
+  localStorage.setItem('replog_gender', gender);
+  updateGenderButtons();
+  renderTodayReport();
+  if (state.user && state.db) {
+    try {
+      await setDoc(doc(state.db, 'users', state.user.uid, 'profile', 'settings'), { gender }, { merge: true });
+    } catch (_) {}
+  }
+}
+
+function buildBodyAnatomySVG(gender, targetedSet) {
+  const isFullBody = targetedSet.has('Full Body');
+  const cls = (muscle) => (targetedSet.has(muscle) || isFullBody ? 'muscle-region targeted' : 'muscle-region');
+
+  if (gender === 'female') {
+    return `
+      <div class="grid grid-cols-2 gap-4 w-full max-w-md mx-auto">
+        <!-- FEMALE FRONT -->
+        <div class="flex flex-col items-center">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Front</span>
+          <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Female Front Anatomy">
+            <!-- Head & Neck -->
+            <ellipse cx="90" cy="28" rx="15" ry="18" class="body-silhouette" />
+            <rect x="83" y="45" width="14" height="12" rx="4" class="body-silhouette" />
+            <!-- Torso Silhouette (Hourglass) -->
+            <path d="M62 60 Q90 54 118 60 L110 112 Q105 130 118 158 L62 158 Q75 130 70 112 Z" class="body-silhouette" />
+            <!-- Shoulders -->
+            <ellipse cx="56" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+            <ellipse cx="124" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+            <!-- Chest -->
+            <path d="M67 68 Q78 65 89 72 Q89 88 70 88 Q65 80 67 68 Z" class="${cls('Chest')}"><title>Chest</title></path>
+            <path d="M113 68 Q102 65 91 72 Q91 88 110 88 Q115 80 113 68 Z" class="${cls('Chest')}"><title>Chest</title></path>
+            <!-- Abs & Core -->
+            <path d="M76 92 L104 92 L101 142 Q90 148 79 142 Z" class="${cls('Abs & Core')}"><title>Abs &amp; Core</title></path>
+            <!-- Biceps -->
+            <ellipse cx="50" cy="102" rx="7" ry="18" transform="rotate(8 50 102)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+            <ellipse cx="130" cy="102" rx="7" ry="18" transform="rotate(-8 130 102)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+            <!-- Forearms -->
+            <ellipse cx="43" cy="138" rx="5.5" ry="19" transform="rotate(10 43 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <ellipse cx="137" cy="138" rx="5.5" ry="19" transform="rotate(-10 137 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <!-- Quads -->
+            <path d="M63 160 L87 160 L84 236 L67 236 Z" rx="10" class="${cls('Quads')}"><title>Quads</title></path>
+            <path d="M93 160 L117 160 L113 236 L96 236 Z" rx="10" class="${cls('Quads')}"><title>Quads</title></path>
+            <!-- Lower Legs / Calves (front view subtle) -->
+            <path d="M69 242 L83 242 L80 315 L71 315 Z" class="${cls('Calves')}"><title>Calves</title></path>
+            <path d="M97 242 L111 242 L109 315 L100 315 Z" class="${cls('Calves')}"><title>Calves</title></path>
+          </svg>
+        </div>
+
+        <!-- FEMALE BACK -->
+        <div class="flex flex-col items-center">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Back</span>
+          <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Female Back Anatomy">
+            <!-- Head & Neck -->
+            <ellipse cx="90" cy="28" rx="15" ry="18" class="body-silhouette" />
+            <rect x="83" y="45" width="14" height="12" rx="4" class="body-silhouette" />
+            <!-- Torso Silhouette -->
+            <path d="M62 60 Q90 54 118 60 L110 112 Q105 130 118 158 L62 158 Q75 130 70 112 Z" class="body-silhouette" />
+            <!-- Rear Shoulders -->
+            <ellipse cx="56" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+            <ellipse cx="124" cy="72" rx="11" ry="13" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+            <!-- Back (Traps + Lats) -->
+            <path d="M66 64 L114 64 L106 124 L74 124 Z" class="${cls('Back')}"><title>Back</title></path>
+            <!-- Triceps -->
+            <ellipse cx="50" cy="102" rx="7" ry="18" transform="rotate(8 50 102)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+            <ellipse cx="130" cy="102" rx="7" ry="18" transform="rotate(-8 130 102)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+            <!-- Forearms -->
+            <ellipse cx="43" cy="138" rx="5.5" ry="19" transform="rotate(10 43 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <ellipse cx="137" cy="138" rx="5.5" ry="19" transform="rotate(-10 137 138)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+            <!-- Glutes -->
+            <ellipse cx="76" cy="154" rx="14" ry="17" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+            <ellipse cx="104" cy="154" rx="14" ry="17" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+            <!-- Hamstrings -->
+            <path d="M65 174 L86 174 L83 238 L68 238 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+            <path d="M94 174 L115 174 L112 238 L97 238 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+            <!-- Calves -->
+            <ellipse cx="75" cy="276" rx="8.5" ry="30" class="${cls('Calves')}"><title>Calves</title></ellipse>
+            <ellipse cx="105" cy="276" rx="8.5" ry="30" class="${cls('Calves')}"><title>Calves</title></ellipse>
+          </svg>
+        </div>
+      </div>
+    `;
+  }
+
+  // MALE (default)
+  return `
+    <div class="grid grid-cols-2 gap-4 w-full max-w-md mx-auto">
+      <!-- MALE FRONT -->
+      <div class="flex flex-col items-center">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Front</span>
+        <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Male Front Anatomy">
+          <!-- Head & Neck -->
+          <ellipse cx="90" cy="27" rx="16" ry="19" class="body-silhouette" />
+          <rect x="81" y="45" width="18" height="13" rx="4" class="body-silhouette" />
+          <!-- Torso Silhouette (Broad Shoulders / V-Taper) -->
+          <path d="M54 60 Q90 52 126 60 L116 124 L114 158 L66 158 L64 124 Z" class="body-silhouette" />
+          <!-- Shoulders -->
+          <ellipse cx="50" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+          <ellipse cx="130" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+          <!-- Chest -->
+          <path d="M62 66 L88 68 L88 94 L64 92 Z" class="${cls('Chest')}"><title>Chest</title></path>
+          <path d="M118 66 L92 68 L92 94 L116 92 Z" class="${cls('Chest')}"><title>Chest</title></path>
+          <!-- Abs & Core -->
+          <rect x="74" y="98" width="32" height="50" rx="8" class="${cls('Abs & Core')}"><title>Abs &amp; Core</title></rect>
+          <!-- Biceps -->
+          <ellipse cx="44" cy="105" rx="9" ry="20" transform="rotate(6 44 105)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+          <ellipse cx="136" cy="105" rx="9" ry="20" transform="rotate(-6 136 105)" class="${cls('Biceps')}"><title>Biceps</title></ellipse>
+          <!-- Forearms -->
+          <ellipse cx="38" cy="144" rx="7" ry="20" transform="rotate(8 38 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <ellipse cx="142" cy="144" rx="7" ry="20" transform="rotate(-8 142 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <!-- Quads -->
+          <path d="M64 162 L88 162 L85 240 L67 240 Z" class="${cls('Quads')}"><title>Quads</title></path>
+          <path d="M92 162 L116 162 L113 240 L95 240 Z" class="${cls('Quads')}"><title>Quads</title></path>
+          <!-- Lower Legs / Calves -->
+          <path d="M69 246 L84 246 L81 318 L71 318 Z" class="${cls('Calves')}"><title>Calves</title></path>
+          <path d="M96 246 L111 246 L109 318 L99 318 Z" class="${cls('Calves')}"><title>Calves</title></path>
+        </svg>
+      </div>
+
+      <!-- MALE BACK -->
+      <div class="flex flex-col items-center">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Back</span>
+        <svg viewBox="0 0 180 340" class="w-full max-w-[165px] h-auto" aria-label="Male Back Anatomy">
+          <!-- Head & Neck -->
+          <ellipse cx="90" cy="27" rx="16" ry="19" class="body-silhouette" />
+          <rect x="81" y="45" width="18" height="13" rx="4" class="body-silhouette" />
+          <!-- Torso Silhouette -->
+          <path d="M54 60 Q90 52 126 60 L116 124 L114 158 L66 158 L64 124 Z" class="body-silhouette" />
+          <!-- Rear Shoulders -->
+          <ellipse cx="50" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+          <ellipse cx="130" cy="72" rx="13" ry="15" class="${cls('Shoulders')}"><title>Shoulders</title></ellipse>
+          <!-- Back (Traps + Lats) -->
+          <path d="M60 64 L120 64 L110 130 L70 130 Z" class="${cls('Back')}"><title>Back</title></path>
+          <!-- Triceps -->
+          <ellipse cx="44" cy="105" rx="9" ry="20" transform="rotate(6 44 105)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+          <ellipse cx="136" cy="105" rx="9" ry="20" transform="rotate(-6 136 105)" class="${cls('Triceps')}"><title>Triceps</title></ellipse>
+          <!-- Forearms -->
+          <ellipse cx="38" cy="144" rx="7" ry="20" transform="rotate(8 38 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <ellipse cx="142" cy="144" rx="7" ry="20" transform="rotate(-8 142 144)" class="${cls('Forearms')}"><title>Forearms</title></ellipse>
+          <!-- Glutes -->
+          <ellipse cx="77" cy="154" rx="13" ry="15" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+          <ellipse cx="103" cy="154" rx="13" ry="15" class="${cls('Glutes')}"><title>Glutes</title></ellipse>
+          <!-- Hamstrings -->
+          <path d="M65 172 L87 172 L84 240 L68 240 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+          <path d="M93 172 L115 172 L112 240 L96 240 Z" class="${cls('Hamstrings')}"><title>Hamstrings</title></path>
+          <!-- Calves -->
+          <ellipse cx="76" cy="278" rx="9.5" ry="31" class="${cls('Calves')}"><title>Calves</title></ellipse>
+          <ellipse cx="104" cy="278" rx="9.5" ry="31" class="${cls('Calves')}"><title>Calves</title></ellipse>
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+function renderTodayReport() {
+  const dateLabel = $('today-date-label');
+  if (!dateLabel) return;
+
+  const today = new Date();
+  const todayKey = getLocalDateKey(today);
+  dateLabel.textContent = today.toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+  });
+
+  // Gather today's saved workouts + completed sets from any active workout
+  const todaySaved = state.workouts.filter((w) => getLocalDateKey(new Date(w.date)) === todayKey);
+  const muscleCounts = new Map();
+  const exerciseMap = new Map(); // exerciseId -> { name, muscle, setsCount, maxKg, volKg }
+  let totalSets = 0;
+  let totalVolKg = 0;
+  let hasLiveSets = false;
+
+  const ingestExercise = (ex, onlyDone = false) => {
+    const sets = onlyDone ? (ex.sets || []).filter((s) => s.done) : (ex.sets || []);
+    if (!sets.length) return;
+    if (onlyDone) hasLiveSets = true;
+
+    const muscle = ex.muscle || 'Other';
+    muscleCounts.set(muscle, (muscleCounts.get(muscle) || 0) + sets.length);
+
+    const existing = exerciseMap.get(ex.exerciseId) || {
+      name: ex.name,
+      muscle,
+      setsCount: 0,
+      maxKg: 0,
+      volKg: 0
+    };
+
+    sets.forEach((s) => {
+      const wt = Number(s.weightKg) || 0;
+      const reps = Number(s.reps) || 0;
+      totalSets++;
+      totalVolKg += wt * reps;
+      existing.setsCount++;
+      existing.volKg += wt * reps;
+      if (wt > existing.maxKg) existing.maxKg = wt;
+    });
+
+    exerciseMap.set(ex.exerciseId, existing);
+  };
+
+  todaySaved.forEach((w) => (w.exercises || []).forEach((ex) => ingestExercise(ex, false)));
+  if (state.activeWorkout) {
+    (state.activeWorkout.exercises || []).forEach((ex) => ingestExercise(ex, true));
+  }
+
+  $('today-live-badge').classList.toggle('hidden', !hasLiveSets);
+  $('today-kpi-muscles').textContent = muscleCounts.size;
+  $('today-kpi-exercises').textContent = exerciseMap.size;
+  $('today-kpi-sets').textContent = totalSets;
+  $('today-kpi-volume').textContent = formatVolume(totalVolKg);
+
+  // Cardio badge
+  $('today-cardio-badge').classList.toggle('hidden', !muscleCounts.has('Cardio'));
+
+  // Render Body Anatomy SVG
+  const targetedSet = new Set(muscleCounts.keys());
+  $('body-anatomy-container').innerHTML = buildBodyAnatomySVG(state.gender, targetedSet);
+
+  // Render Targeted Muscle Pills
+  const pillsEl = $('today-muscle-pills');
+  if (!muscleCounts.size) {
+    pillsEl.innerHTML = `<span class="text-xs text-slate-500">No muscles targeted yet today.</span>`;
+  } else {
+    pillsEl.innerHTML = [...muscleCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([muscle, count]) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-xs font-bold text-indigo-300">
+          ${escapeHtml(muscle)}
+          <span class="text-[10px] text-indigo-200/80 font-semibold">${count} ${count === 1 ? 'set' : 'sets'}</span>
+        </span>
+      `).join('');
+  }
+
+  // Render Today's Exercise Breakdown
+  const breakdownEl = $('today-exercises-breakdown');
+  const exItems = [...exerciseMap.values()];
+  if (!exItems.length) {
+    breakdownEl.innerHTML = `<div class="py-12 text-center text-xs text-slate-500">No sets completed today yet. Start a workout to see your daily report!</div>`;
+  } else {
+    breakdownEl.innerHTML = exItems.map((item) => `
+      <div class="p-3 rounded-xl bg-base border border-line flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</p>
+          <p class="text-[11px] text-slate-400">${escapeHtml(item.muscle)} &middot; ${item.setsCount} ${item.setsCount === 1 ? 'set' : 'sets'}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-xs font-extrabold text-emerald-400">${formatVolume(item.volKg)}</p>
+          ${item.maxKg > 0 ? `<p class="text-[10px] text-slate-400">Top: ${formatWeight(item.maxKg)} ${state.unit}</p>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  lucide.createIcons();
+}
+
+// ----------------------------------------------------------------------------
 // Navigation & Unit Switching
 // ----------------------------------------------------------------------------
 function switchTab(tabName) {
@@ -1398,6 +1714,7 @@ function switchTab(tabName) {
   });
 
   if (tabName === 'dashboard') renderDashboard();
+  if (tabName === 'today') renderTodayReport();
   if (tabName === 'exercises') renderExercisesLibrary();
   if (tabName === 'history') renderHistory();
   if (tabName === 'metrics') renderBodyMetrics();
@@ -1421,6 +1738,7 @@ function setUnit(unit) {
 
 function renderAll() {
   renderDashboard();
+  renderTodayReport();
   renderExercisesLibrary();
   renderHistory();
   renderBodyMetrics();
@@ -1510,6 +1828,9 @@ function bindGlobalEvents() {
 
   // Dashboard quick start & chart dropdown
   $('quick-start-workout-btn').addEventListener('click', () => switchTab('workout'));
+  $('today-log-workout-btn').addEventListener('click', () => switchTab('workout'));
+  $('gender-male-btn').addEventListener('click', () => setGender('male'));
+  $('gender-female-btn').addEventListener('click', () => setGender('female'));
   $('progression-exercise-select').addEventListener('change', renderExerciseProgressChart);
 
   // Workout controls
@@ -1642,6 +1963,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initExerciseFilters();
   renderTemplates();
   bindGlobalEvents();
+  updateGenderButtons();
   setUnit(state.unit);
   restoreActiveWorkoutIfAny();
   initFirebase();

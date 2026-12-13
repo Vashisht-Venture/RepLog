@@ -56,6 +56,9 @@
       <button data-tab="dashboard" class="nav-btn active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
         <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
       </button>
+      <button data-tab="today" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
+        <i data-lucide="calendar-days" class="w-4 h-4"></i> Today
+      </button>
       <button data-tab="workout" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 border border-transparent hover:bg-panel2 transition">
         <i data-lucide="flame" class="w-4 h-4"></i> Log Workout
         <span id="sidebar-active-dot" class="hidden ml-auto w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -222,6 +225,106 @@
       </div>
     </section>
 
+    <!-- ==================== TAB 1B: TODAY (DAILY TRACK REPORT) ==================== -->
+    <section id="tab-today" class="tab-panel hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Today's Report</h2>
+            <span id="today-live-badge" class="hidden px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">Live Session</span>
+          </div>
+          <p id="today-date-label" class="text-sm text-slate-400 mt-1">Daily workout summary &amp; targeted muscle map</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Male / Female Profile Toggle -->
+          <div class="inline-flex items-center rounded-xl bg-panel p-1 border border-line" role="group" aria-label="Body profile">
+            <button id="gender-male-btn" class="gender-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">Male</button>
+            <button id="gender-female-btn" class="gender-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Female</button>
+          </div>
+
+          <button id="today-log-workout-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-lg shadow-indigo-600/25 transition">
+            <i data-lucide="flame" class="w-4 h-4"></i> Log Workout
+          </button>
+        </div>
+      </div>
+
+      <!-- Daily KPIs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4">
+          <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold">
+            <span>MUSCLES TARGETED</span>
+            <i data-lucide="activity" class="w-4 h-4 text-indigo-400"></i>
+          </div>
+          <p id="today-kpi-muscles" class="text-2xl font-extrabold mt-1.5 text-white">0</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Muscle groups hit</p>
+        </div>
+
+        <div class="card p-4">
+          <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold">
+            <span>EXERCISES</span>
+            <i data-lucide="dumbbell" class="w-4 h-4 text-amber-400"></i>
+          </div>
+          <p id="today-kpi-exercises" class="text-2xl font-extrabold mt-1.5 text-white">0</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Completed today</p>
+        </div>
+
+        <div class="card p-4">
+          <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold">
+            <span>SETS COMPLETED</span>
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+          </div>
+          <p id="today-kpi-sets" class="text-2xl font-extrabold mt-1.5 text-white">0</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Working sets</p>
+        </div>
+
+        <div class="card p-4">
+          <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold">
+            <span>TODAY'S VOLUME</span>
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-rose-400"></i>
+          </div>
+          <p id="today-kpi-volume" class="text-2xl font-extrabold mt-1.5 text-white">0 kg</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Total lifted today</p>
+        </div>
+      </div>
+
+      <!-- Body Map + Daily Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        <!-- Body Map Card -->
+        <div class="card p-5 lg:col-span-3 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-white">Targeted Body Map</h3>
+              <p class="text-xs text-slate-400">Highlighted areas show muscles trained today</p>
+            </div>
+            <span id="today-cardio-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-bold text-rose-300">
+              <i data-lucide="heart-pulse" class="w-3.5 h-3.5"></i> Cardio Active
+            </span>
+          </div>
+
+          <div id="body-anatomy-container" class="flex-1 flex items-center justify-center py-2"></div>
+
+          <div class="mt-4 pt-3 border-t border-line">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Targeted Today</p>
+            <div id="today-muscle-pills" class="flex flex-wrap gap-2">
+              <span class="text-xs text-slate-500">No muscles targeted yet today.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Today's Exercise Log -->
+        <div class="card p-5 lg:col-span-2 flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm font-bold text-white">Today's Exercises</h3>
+            <p class="text-xs text-slate-400">Sets &amp; volume logged today</p>
+          </div>
+          <div id="today-exercises-breakdown" class="space-y-2.5 overflow-y-auto max-h-[420px] pr-1 flex-1">
+            <div class="py-12 text-center text-xs text-slate-500">No sets completed today yet. Start a workout to see your daily report!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== TAB 2: LOG WORKOUT ==================== -->
     <section id="tab-workout" class="tab-panel hidden space-y-6">
       <!-- Idle State: Templates & Start -->
@@ -253,11 +356,6 @@
 
           <div class="flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-4 px-3 py-1.5 rounded-xl bg-base border border-line text-xs">
-              <div>
-                <span class="text-slate-400 block text-[10px] uppercase">Duration</span>
-                <span id="workout-timer-display" class="font-mono font-bold text-white text-sm">00:00</span>
-              </div>
-              <div class="w-px h-6 bg-line"></div>
               <div>
                 <span class="text-slate-400 block text-[10px] uppercase">Volume</span>
                 <span id="workout-volume-display" class="font-bold text-emerald-400 text-sm">0 kg</span>
@@ -461,21 +559,24 @@
   <!-- ===================================================================== -->
   <!-- MOBILE BOTTOM NAVIGATION                                              -->
   <!-- ===================================================================== -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-panel/95 backdrop-blur border-t border-line grid grid-cols-5 py-2">
-    <button data-tab="dashboard" class="mobile-nav-btn active flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
-      <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Home
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-panel/95 backdrop-blur border-t border-line grid grid-cols-6 py-2">
+    <button data-tab="dashboard" class="mobile-nav-btn active flex flex-col items-center gap-1 text-[10px] font-semibold text-slate-400">
+      <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Home
     </button>
-    <button data-tab="workout" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
-      <i data-lucide="flame" class="w-5 h-5"></i> Log
+    <button data-tab="today" class="mobile-nav-btn flex flex-col items-center gap-1 text-[10px] font-semibold text-slate-400">
+      <i data-lucide="calendar-days" class="w-4 h-4"></i> Today
     </button>
-    <button data-tab="exercises" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
-      <i data-lucide="book-open" class="w-5 h-5"></i> Library
+    <button data-tab="workout" class="mobile-nav-btn flex flex-col items-center gap-1 text-[10px] font-semibold text-slate-400">
+      <i data-lucide="flame" class="w-4 h-4"></i> Log
     </button>
-    <button data-tab="history" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
-      <i data-lucide="history" class="w-5 h-5"></i> History
+    <button data-tab="exercises" class="mobile-nav-btn flex flex-col items-center gap-1 text-[10px] font-semibold text-slate-400">
+      <i data-lucide="book-open" class="w-4 h-4"></i> Library
     </button>
-    <button data-tab="metrics" class="mobile-nav-btn flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-400">
-      <i data-lucide="scale" class="w-5 h-5"></i> Body
+    <button data-tab="history" class="mobile-nav-btn flex flex-col items-center gap-1 text-[10px] font-semibold text-slate-400">
+      <i data-lucide="history" class="w-4 h-4"></i> History
+    </button>
+    <button data-tab="metrics" class="mobile-nav-btn flex flex-col items-center gap-1 text-[10px] font-semibold text-slate-400">
+      <i data-lucide="scale" class="w-4 h-4"></i> Body
     </button>
   </nav>
 
