@@ -292,14 +292,19 @@
       <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <!-- Body Map Card -->
         <div class="card p-5 lg:col-span-3 flex flex-col">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h3 class="text-sm font-bold text-white">Targeted Body Map</h3>
-              <p class="text-xs text-slate-400">Highlighted areas show muscles trained today</p>
+              <p id="today-map-subtitle" class="text-xs text-slate-400">Highlighted areas show muscles trained today</p>
             </div>
-            <span id="today-cardio-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-bold text-rose-300">
-              <i data-lucide="heart-pulse" class="w-3.5 h-3.5"></i> Cardio Active
-            </span>
+            <div class="flex items-center gap-2">
+              <button id="today-reset-filter-btn" class="hidden px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-[11px] font-bold text-indigo-300 transition">
+                Show All Muscles
+              </button>
+              <span id="today-cardio-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-bold text-rose-300">
+                <i data-lucide="heart-pulse" class="w-3.5 h-3.5"></i> Cardio Active
+              </span>
+            </div>
           </div>
 
           <div id="body-anatomy-container" class="flex-1 flex items-center justify-center py-2"></div>
@@ -315,8 +320,8 @@
         <!-- Today's Exercise Log -->
         <div class="card p-5 lg:col-span-2 flex flex-col">
           <div class="mb-3">
-            <h3 class="text-sm font-bold text-white">Today's Exercises</h3>
-            <p class="text-xs text-slate-400">Sets &amp; volume logged today</p>
+            <h3 class="text-sm font-bold text-white">Exercise-Wise Targeted Muscles</h3>
+            <p class="text-xs text-slate-400">Tap any exercise to highlight its targeted muscle on the body map</p>
           </div>
           <div id="today-exercises-breakdown" class="space-y-2.5 overflow-y-auto max-h-[420px] pr-1 flex-1">
             <div class="py-12 text-center text-xs text-slate-500">No sets completed today yet. Start a workout to see your daily report!</div>

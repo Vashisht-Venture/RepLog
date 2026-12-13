@@ -43,6 +43,7 @@ const state = {
 
   unit: localStorage.getItem('replog_unit') || 'kg', // 'kg' | 'lbs'
   gender: localStorage.getItem('replog_gender') || 'male', // 'male' | 'female'
+  selectedTodayExerciseId: null,
   workouts: [],
   customExercises: [],
   bodyMetrics: [],
@@ -1656,11 +1657,27 @@ function renderTodayReport() {
   $('today-kpi-sets').textContent = totalSets;
   $('today-kpi-volume').textContent = formatVolume(totalVolKg);
 
-  // Cardio badge
-  $('today-cardio-badge').classList.toggle('hidden', !muscleCounts.has('Cardio'));
+  // Reset selection if the previously selected exercise is no longer in today's list
+  if (state.selectedTodayExerciseId && !exerciseMap.has(state.selectedTodayExerciseId)) {
+    state.selectedTodayExerciseId = null;
+  }
+
+  const selectedEx = state.selectedTodayExerciseId ? exerciseMap.get(state.selectedTodayExerciseId) : null;
+  const targetedSet = selectedEx ? new Set([selectedEx.muscle]) : new Set(muscleCounts.keys());
+
+  // Update Body Map subtitle, reset button, and Cardio badge
+  const mapSubtitle = $('today-map-subtitle');
+  const resetBtn = $('today-reset-filter-btn');
+  if (selectedEx) {
+    mapSubtitle.innerHTML = `Showing <strong class="text-indigo-300">${escapeHtml(selectedEx.muscle)}</strong> for ${escapeHtml(selectedEx.name)}`;
+    resetBtn.classList.remove('hidden');
+  } else {
+    mapSubtitle.textContent = 'Highlighted areas show all muscles trained today';
+    resetBtn.classList.add('hidden');
+  }
+  $('today-cardio-badge').classList.toggle('hidden', !targetedSet.has('Cardio'));
 
   // Render Body Anatomy SVG
-  const targetedSet = new Set(muscleCounts.keys());
   $('body-anatomy-container').innerHTML = buildBodyAnatomySVG(state.gender, targetedSet);
 
   // Render Targeted Muscle Pills
@@ -1670,32 +1687,59 @@ function renderTodayReport() {
   } else {
     pillsEl.innerHTML = [...muscleCounts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([muscle, count]) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-xs font-bold text-indigo-300">
-          ${escapeHtml(muscle)}
-          <span class="text-[10px] text-indigo-200/80 font-semibold">${count} ${count === 1 ? 'set' : 'sets'}</span>
-        </span>
-      `).join('');
+      .map(([muscle, count]) => {
+        const isHighlighted = !selectedEx || selectedEx.muscle === muscle;
+        return `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition ${
+            isHighlighted
+              ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-300'
+              : 'bg-base border-line text-slate-500 opacity-60'
+          }">
+            ${escapeHtml(muscle)}
+            <span class="text-[10px] opacity-80 font-semibold">${count} ${count === 1 ? 'set' : 'sets'}</span>
+          </span>
+        `;
+      }).join('');
   }
 
-  // Render Today's Exercise Breakdown
+  // Render Exercise-Wise Targeted Muscles Breakdown
   const breakdownEl = $('today-exercises-breakdown');
-  const exItems = [...exerciseMap.values()];
-  if (!exItems.length) {
+  const exEntries = [...exerciseMap.entries()];
+  if (!exEntries.length) {
     breakdownEl.innerHTML = `<div class="py-12 text-center text-xs text-slate-500">No sets completed today yet. Start a workout to see your daily report!</div>`;
   } else {
-    breakdownEl.innerHTML = exItems.map((item) => `
-      <div class="p-3 rounded-xl bg-base border border-line flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</p>
-          <p class="text-[11px] text-slate-400">${escapeHtml(item.muscle)} &middot; ${item.setsCount} ${item.setsCount === 1 ? 'set' : 'sets'}</p>
-        </div>
-        <div class="text-right shrink-0">
-          <p class="text-xs font-extrabold text-emerald-400">${formatVolume(item.volKg)}</p>
-          ${item.maxKg > 0 ? `<p class="text-[10px] text-slate-400">Top: ${formatWeight(item.maxKg)} ${state.unit}</p>` : ''}
-        </div>
-      </div>
-    `).join('');
+    breakdownEl.innerHTML = exEntries.map(([exId, item]) => {
+      const isSelected = state.selectedTodayExerciseId === exId;
+      return `
+        <button type="button" data-today-ex-id="${escapeHtml(exId)}" class="today-ex-item w-full text-left p-3 rounded-xl border flex items-center justify-between gap-3 transition ${
+          isSelected
+            ? 'bg-indigo-500/15 border-indigo-500 shadow-md shadow-indigo-500/15'
+            : 'bg-base border-line hover:border-slate-600 hover:bg-panel2/50'
+        }">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</p>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-500/30 text-[10px] font-bold text-indigo-300">
+                ${escapeHtml(item.muscle)}
+              </span>
+              <span class="text-[11px] text-slate-400">${item.setsCount} ${item.setsCount === 1 ? 'set' : 'sets'}</span>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="text-xs font-extrabold text-emerald-400">${formatVolume(item.volKg)}</p>
+            ${item.maxKg > 0 ? `<p class="text-[10px] text-slate-400">Top: ${formatWeight(item.maxKg)} ${state.unit}</p>` : ''}
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    breakdownEl.querySelectorAll('.today-ex-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.todayExId;
+        state.selectedTodayExerciseId = state.selectedTodayExerciseId === id ? null : id;
+        renderTodayReport();
+      });
+    });
   }
 
   lucide.createIcons();
@@ -1831,6 +1875,10 @@ function bindGlobalEvents() {
   $('today-log-workout-btn').addEventListener('click', () => switchTab('workout'));
   $('gender-male-btn').addEventListener('click', () => setGender('male'));
   $('gender-female-btn').addEventListener('click', () => setGender('female'));
+  $('today-reset-filter-btn').addEventListener('click', () => {
+    state.selectedTodayExerciseId = null;
+    renderTodayReport();
+  });
   $('progression-exercise-select').addEventListener('change', renderExerciseProgressChart);
 
   // Workout controls
